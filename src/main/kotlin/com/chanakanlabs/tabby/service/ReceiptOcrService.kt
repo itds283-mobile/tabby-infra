@@ -1,5 +1,6 @@
 package com.chanakanlabs.tabby.service
 
+import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.chanakanlabs.tabby.dto.ReceiptDataDto
@@ -140,17 +141,17 @@ class ReceiptOcrService(
             }
         """.trimIndent()
 
-        val requestBodyMap = mapOf(
-            "model" to "typhoon-v2.1-12b-instruct",
-            "messages" to listOf(
-                mapOf("role" to "system", "content" to systemPrompt),
-                mapOf("role" to "user", "content" to "Here is the raw extracted text:\n\n$extractedText")
+        val requestBody = TyphoonChatRequest(
+            model = "typhoon-v2.1-12b-instruct",
+            messages = listOf(
+                TyphoonMessage("system", systemPrompt),
+                TyphoonMessage("user", "Here is the raw extracted text:\n\n$extractedText")
             ),
-            "temperature" to 0.1,
-            "max_tokens" to 4096
+            temperature = 0.1,
+            maxTokens = 4096
         )
 
-        val requestEntity = HttpEntity(requestBodyMap, headers)
+        val requestEntity = HttpEntity(requestBody, headers)
         val response = restTemplate.postForEntity<String>(url, requestEntity)
 
         if (response.statusCode == HttpStatus.OK && response.body != null) {
@@ -174,3 +175,15 @@ class ReceiptOcrService(
         throw RuntimeException("Failed to format receipt data, HTTP ${response.statusCode}")
     }
 }
+
+private data class TyphoonChatRequest(
+    val model: String,
+    val messages: List<TyphoonMessage>,
+    val temperature: Double,
+    @JsonProperty("max_tokens") val maxTokens: Int,
+)
+
+private data class TyphoonMessage(
+    val role: String,
+    val content: String,
+)

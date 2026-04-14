@@ -1,5 +1,6 @@
 package com.chanakanlabs.tabby.entity
 
+import com.fasterxml.jackson.databind.JsonNode
 import com.chanakanlabs.tabby.constant.PaymentMethodType
 import jakarta.persistence.*
 import org.hibernate.annotations.JdbcTypeCode
@@ -22,7 +23,7 @@ class PaymentMethod : BaseEntity() {
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")
-    var details: Map<String, Any> = emptyMap()
+    var details: JsonNode? = null
 
     @Column(name = "is_default", nullable = false)
     var isDefault: Boolean = false
