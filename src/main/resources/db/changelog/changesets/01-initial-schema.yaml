@@ -1,0 +1,369 @@
+databaseChangeLog:
+  - changeSet:
+      id: 1
+      author: chanakan5591
+      changes:
+        - createTable:
+            tableName: users
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+              - column:
+                  name: email
+                  type: VARCHAR(255)
+                  constraints:
+                    unique: true
+                    nullable: false
+              - column:
+                  name: password_hash
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: full_name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: display_name
+                  type: VARCHAR(255)
+              - column:
+                  name: avatar_url
+                  type: VARCHAR(255)
+        
+        - createTable:
+            tableName: friendships
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+              - column:
+                  name: user_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: friend_user_id
+                  type: VARCHAR(255)
+              - column:
+                  name: friend_name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: friendships
+            columnNames: user_id, friend_user_id
+            constraintName: ux_friendships_user_id_friend_user_id
+
+        - createTable:
+            tableName: payment_methods
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+              - column:
+                  name: user_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: type
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: label
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: details
+                  type: JSONB
+              - column:
+                  name: is_default
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+
+        - createTable:
+            tableName: tabs
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+              - column:
+                  name: user_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: merchant_name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: date
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: total_bill
+                  type: DECIMAL(12, 2)
+              - column:
+                  name: status
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: receipt_image_url
+                  type: VARCHAR(255)
+              - column:
+                  name: deleted_at
+                  type: TIMESTAMP
+
+        - createTable:
+            tableName: tab_items
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+              - column:
+                  name: tab_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: price
+                  type: DECIMAL(12, 2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: quantity
+                  type: INT
+                  constraints:
+                    nullable: false
+
+        - createTable:
+            tableName: tab_participants
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+              - column:
+                  name: tab_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: user_id
+                  type: VARCHAR(255)
+              - column:
+                  name: name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: is_me
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+
+        - createTable:
+            tableName: item_splits
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+              - column:
+                  name: tab_item_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: participant_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: amount
+                  type: DECIMAL(12, 2)
+                  constraints:
+                    nullable: false
+
+        - createTable:
+            tableName: settlements
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+              - column:
+                  name: tab_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: from_participant_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: to_participant_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: amount
+                  type: DECIMAL(12, 2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: settled_at
+                  type: TIMESTAMP
+
+        - addForeignKeyConstraint:
+            baseTableName: friendships
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            constraintName: fk_friendships_user_id
+            
+        - addForeignKeyConstraint:
+            baseTableName: payment_methods
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            constraintName: fk_payment_methods_user_id
+
+        - addForeignKeyConstraint:
+            baseTableName: tabs
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            constraintName: fk_tabs_user_id
+
+        - addForeignKeyConstraint:
+            baseTableName: tab_items
+            baseColumnNames: tab_id
+            referencedTableName: tabs
+            referencedColumnNames: id
+            constraintName: fk_tab_items_tab_id
+
+        - addForeignKeyConstraint:
+            baseTableName: tab_participants
+            baseColumnNames: tab_id
+            referencedTableName: tabs
+            referencedColumnNames: id
+            constraintName: fk_tab_participants_tab_id
+
+        - addForeignKeyConstraint:
+            baseTableName: item_splits
+            baseColumnNames: tab_item_id
+            referencedTableName: tab_items
+            referencedColumnNames: id
+            constraintName: fk_item_splits_tab_item_id
+
+        - addForeignKeyConstraint:
+            baseTableName: item_splits
+            baseColumnNames: participant_id
+            referencedTableName: tab_participants
+            referencedColumnNames: id
+            constraintName: fk_item_splits_participant_id
+
+        - addForeignKeyConstraint:
+            baseTableName: settlements
+            baseColumnNames: tab_id
+            referencedTableName: tabs
+            referencedColumnNames: id
+            constraintName: fk_settlements_tab_id
+
+        - addForeignKeyConstraint:
+            baseTableName: settlements
+            baseColumnNames: from_participant_id
+            referencedTableName: tab_participants
+            referencedColumnNames: id
+            constraintName: fk_settlements_from_participant_id
+
+        - addForeignKeyConstraint:
+            baseTableName: settlements
+            baseColumnNames: to_participant_id
+            referencedTableName: tab_participants
+            referencedColumnNames: id
+            constraintName: fk_settlements_to_participant_id
