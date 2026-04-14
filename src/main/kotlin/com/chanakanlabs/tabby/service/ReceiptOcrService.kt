@@ -2,6 +2,8 @@ package com.chanakanlabs.tabby.service
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.chanakanlabs.tabby.dto.ReceiptDataDto
+import com.chanakanlabs.tabby.dto.ReceiptProcessResponse
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.core.io.ByteArrayResource
@@ -25,7 +27,7 @@ class ReceiptOcrService(
     private val restTemplate = RestTemplate()
     private val objectMapper = ObjectMapper()
 
-    fun processReceipt(file: MultipartFile): Map<String, Any?> {
+    fun processReceipt(file: MultipartFile): ReceiptProcessResponse {
         logger.info("Receipt OCR processing requested using OpenTyphoon API")
 
         // Step 1: Request text extraction via OCR model
@@ -44,10 +46,10 @@ class ReceiptOcrService(
         // Step 2: Format the text properly relying on an LLM
         val formattedData = formatReceiptData(extractedText)
 
-        return mapOf(
-            "success" to true,
-            "message" to "Receipt processed successfully.",
-            "data" to formattedData
+        return ReceiptProcessResponse(
+            success = true,
+            message = "Receipt processed successfully.",
+            data = formattedData
         )
     }
 
@@ -115,7 +117,7 @@ class ReceiptOcrService(
         return null
     }
 
-    private fun formatReceiptData(extractedText: String): Map<String, Any> {
+    private fun formatReceiptData(extractedText: String): ReceiptDataDto {
         val resolvedBaseUrl = if (!baseUrl.startsWith("http")) "https://$baseUrl" else baseUrl
         val url = "$resolvedBaseUrl/chat/completions"
         logger.info("Performing Receipt Format to URL: {}", url)
@@ -166,8 +168,7 @@ class ReceiptOcrService(
                 generatedJsonString = generatedJsonString.substringBeforeLast("```")
             }
 
-            @Suppress("UNCHECKED_CAST")
-            return objectMapper.readValue(generatedJsonString.trim(), Map::class.java) as Map<String, Any>
+            return objectMapper.readValue(generatedJsonString.trim(), ReceiptDataDto::class.java)
         }
 
         throw RuntimeException("Failed to format receipt data, HTTP ${response.statusCode}")

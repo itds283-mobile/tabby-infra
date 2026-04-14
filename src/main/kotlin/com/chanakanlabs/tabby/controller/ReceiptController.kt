@@ -1,5 +1,6 @@
 package com.chanakanlabs.tabby.controller
 
+import com.chanakanlabs.tabby.dto.ReceiptProcessResponse
 import com.chanakanlabs.tabby.service.ReceiptOcrService
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.responses.ApiResponse
@@ -19,7 +20,7 @@ class ReceiptController(private val receiptOcrService: ReceiptOcrService) {
         ApiResponse(responseCode = "200", description = "Receipt processed successfully"),
         ApiResponse(responseCode = "400", description = "Invalid file or parameters")
     )
-    fun processReceipt(@RequestParam("image") file: MultipartFile): Map<String, Any?> {
+    fun processReceipt(@RequestParam("image") file: MultipartFile): ReceiptProcessResponse {
         return receiptOcrService.processReceipt(file)
     }
 }

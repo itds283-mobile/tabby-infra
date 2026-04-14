@@ -1,5 +1,6 @@
 package com.chanakanlabs.tabby.controller
 
+import com.chanakanlabs.tabby.dto.ReceiptProcessResponse
 import com.chanakanlabs.tabby.service.ReceiptOcrService
 import com.chanakanlabs.tabby.service.SlipVerificationService
 import com.chanakanlabs.tabby.dto.GuestCalculateRequest
@@ -28,7 +29,7 @@ class GuestController(
         ApiResponse(responseCode = "200", description = "Receipt processed successfully"),
         ApiResponse(responseCode = "400", description = "Invalid file or parameters")
     )
-    fun processReceiptGuest(@RequestParam("image") file: MultipartFile): Map<String, Any?> {
+    fun processReceiptGuest(@RequestParam("image") file: MultipartFile): ReceiptProcessResponse {
         return receiptOcrService.processReceipt(file)
     }
 
