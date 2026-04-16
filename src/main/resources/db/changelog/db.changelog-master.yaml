@@ -1,3 +1,5 @@
 databaseChangeLog:
   - include:
       file: db/changelog/changesets/01-initial-schema.yaml
+  - include:
+      file: db/changelog/changesets/02-add-vat-inclusive.yaml

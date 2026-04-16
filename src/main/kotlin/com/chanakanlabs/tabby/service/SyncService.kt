@@ -27,7 +27,7 @@ class SyncService(
 
     @Transactional
     fun push(userId: String, payload: SyncPushRequest): SyncPushResponse {
-        logger.info("Sync push from user \$userId: \${payload.tabs.size} tabs")
+        logger.info("Sync push from user {}: {} tabs", userId, payload.tabs.size)
         val userUuid = UUID.fromString(userId)
 
         // Upsert tabs
@@ -42,6 +42,10 @@ class SyncService(
                     existingTab.merchantName = tabData.merchantName
                     existingTab.date = OffsetDateTime.parse(tabData.date).toLocalDateTime()
                     existingTab.totalBill = BigDecimal(tabData.totalBill)
+                    existingTab.taxAmount = parseDecimal(tabData.taxAmount)
+                    existingTab.vatInclusive = tabData.vatInclusive
+                    existingTab.serviceChargeAmount = parseDecimal(tabData.serviceChargeAmount)
+                    existingTab.discountAmount = parseDecimal(tabData.discountAmount)
                     existingTab.status = tabData.status
                     existingTab.deletedAt = tabData.deletedAt?.let { OffsetDateTime.parse(it).toLocalDateTime() }
                     tabRepository.save(existingTab)
@@ -53,6 +57,10 @@ class SyncService(
                     merchantName = tabData.merchantName
                     date = OffsetDateTime.parse(tabData.date).toLocalDateTime()
                     totalBill = BigDecimal(tabData.totalBill)
+                    taxAmount = parseDecimal(tabData.taxAmount)
+                    vatInclusive = tabData.vatInclusive
+                    serviceChargeAmount = parseDecimal(tabData.serviceChargeAmount)
+                    discountAmount = parseDecimal(tabData.discountAmount)
                     status = tabData.status
                 }
                 tabRepository.save(tab)
@@ -193,6 +201,10 @@ class SyncService(
                     merchantName = it.merchantName,
                     date = it.date.atOffset(ZoneOffset.UTC).toString(),
                     totalBill = it.totalBill.toPlainString(),
+                    taxAmount = it.taxAmount.toPlainString(),
+                    vatInclusive = it.vatInclusive,
+                    serviceChargeAmount = it.serviceChargeAmount.toPlainString(),
+                    discountAmount = it.discountAmount.toPlainString(),
                     status = it.status,
                     deletedAt = it.deletedAt?.atOffset(ZoneOffset.UTC)?.toString(),
                     createdAt = it.createdAt?.atOffset(ZoneOffset.UTC)?.toString()
@@ -240,5 +252,9 @@ class SyncService(
             },
             syncedAt = Instant.now().toString()
         )
+    }
+
+    private fun parseDecimal(value: String?): BigDecimal {
+        return value?.trim()?.takeIf { it.isNotEmpty() }?.let { BigDecimal(it) } ?: BigDecimal.ZERO
     }
 }

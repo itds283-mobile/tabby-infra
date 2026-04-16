@@ -31,16 +31,23 @@ repositories {
 }
 
 dependencies {
+	implementation("org.springframework.boot:spring-boot-starter-actuator")
 	implementation("org.springframework.boot:spring-boot-starter-data-jpa")
 	implementation("org.springframework.boot:spring-boot-starter-security")
 	implementation("org.springframework.boot:spring-boot-starter-validation")
 	implementation("org.springframework.boot:spring-boot-starter-webmvc")
+	implementation("io.micrometer:micrometer-tracing-bridge-otel")
+	implementation("net.coobird:thumbnailator:0.4.20")
 	implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.6")
 	implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
 	implementation("org.jetbrains.kotlin:kotlin-reflect")
 	implementation("tools.jackson.module:jackson-module-kotlin")
 	implementation("io.jsonwebtoken:jjwt-api:0.13.0")
 	implementation("org.liquibase:liquibase-core")
+	implementation("software.amazon.awssdk:auth:2.31.59")
+	implementation("software.amazon.awssdk:s3:2.31.59")
+	implementation("software.amazon.awssdk:url-connection-client:2.31.59")
+	runtimeOnly("io.opentelemetry:opentelemetry-exporter-otlp")
 	runtimeOnly("io.jsonwebtoken:jjwt-impl:0.13.0")
 	runtimeOnly("io.jsonwebtoken:jjwt-jackson:0.13.0")
 	runtimeOnly("org.postgresql:postgresql")

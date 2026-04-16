@@ -5,20 +5,24 @@ import io.swagger.v3.oas.annotations.media.Schema
 import com.chanakanlabs.tabby.constant.TabStatus
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Tab payload used for sync operations")
 data class SyncTabDto(
     val id: String,
     val updatedAt: String,
     val merchantName: String,
     val date: String,
     val totalBill: String,
+    val taxAmount: String = "0.00",
+    val vatInclusive: Boolean = true,
+    val serviceChargeAmount: String = "0.00",
+    val discountAmount: String = "0.00",
     val status: TabStatus,
     val deletedAt: String? = null,
     val createdAt: String? = null
 )
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Tab item payload used for sync operations")
 data class SyncTabItemDto(
     val id: String,
     val tabId: String,
@@ -29,7 +33,7 @@ data class SyncTabItemDto(
 )
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Tab participant payload used for sync operations")
 data class SyncTabParticipantDto(
     val id: String,
     val tabId: String,
@@ -40,7 +44,7 @@ data class SyncTabParticipantDto(
 )
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Item split payload used for sync operations")
 data class SyncItemSplitDto(
     val id: String,
     val tabItemId: String,
@@ -50,7 +54,7 @@ data class SyncItemSplitDto(
 )
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Settlement payload used for sync operations")
 data class SyncSettlementDto(
     val id: String,
     val tabId: String,
@@ -62,7 +66,7 @@ data class SyncSettlementDto(
 )
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Request payload for pushing local sync changes")
 data class SyncPushRequest(
     val tabs: List<SyncTabDto> = emptyList(),
     val tabItems: List<SyncTabItemDto> = emptyList(),
@@ -73,20 +77,20 @@ data class SyncPushRequest(
 )
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Request payload for pulling remote sync changes")
 data class SyncPullRequest(
     val lastSyncTimestamp: String? = null
 )
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Response returned after pushing sync changes")
 data class SyncPushResponse(
     val success: Boolean,
     val syncedAt: String
 )
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Response returned after pulling sync changes")
 data class SyncPullResponse(
     val tabs: List<SyncTabDto>,
     val tabItems: List<SyncTabItemDto>,

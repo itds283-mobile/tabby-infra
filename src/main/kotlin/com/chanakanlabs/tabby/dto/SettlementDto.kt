@@ -7,14 +7,14 @@ import java.time.LocalDateTime
 import java.util.UUID
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Participant reference within a settlement")
 data class SettlementParticipantResponse(
     val id: UUID,
     val name: String
 )
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Settlement details between two participants")
 data class SettlementResponse(
     val id: UUID,
     val tabId: UUID,

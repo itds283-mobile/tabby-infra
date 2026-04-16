@@ -5,13 +5,13 @@ import io.swagger.v3.oas.annotations.media.Schema
 import java.math.BigDecimal
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Request payload for guest split calculations")
 data class GuestCalculateRequest(
     val items: List<GuestItemRequest>
 )
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Single item used in guest split calculations")
 data class GuestItemRequest(
     val name: String,
     val price: BigDecimal,
@@ -19,13 +19,13 @@ data class GuestItemRequest(
 )
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Response containing guest split calculations")
 data class GuestCalculateResponse(
     val splits: List<GuestItemSplitResponse>
 )
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Calculated split for a single guest item")
 data class GuestItemSplitResponse(
     val itemName: String,
     val splitAmount: BigDecimal,
@@ -33,7 +33,7 @@ data class GuestItemSplitResponse(
 )
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Participant share in a guest split calculation")
 data class GuestSplitAssignee(
     val name: String,
     val amountPaid: BigDecimal

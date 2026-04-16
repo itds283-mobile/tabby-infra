@@ -4,23 +4,22 @@ import io.jsonwebtoken.Claims
 import io.jsonwebtoken.JwtException
 import io.jsonwebtoken.Jwts
 import io.jsonwebtoken.security.Keys
-import org.springframework.beans.factory.annotation.Value
+import com.chanakanlabs.tabby.config.JwtProperties
 import org.springframework.stereotype.Component
 import java.util.*
 import javax.crypto.SecretKey
 
 @Component
 class JwtTokenProvider(
-    @Value("\${jwt.secret}") private val jwtSecret: String,
-    @Value("\${jwt.expiration}") private val jwtExpirationMs: Long
+    private val jwtProperties: JwtProperties
 ) {
     private val key: SecretKey by lazy {
-        Keys.hmacShaKeyFor(jwtSecret.toByteArray())
+        Keys.hmacShaKeyFor(jwtProperties.secret.toByteArray())
     }
 
     fun generateToken(userId: String, email: String): String {
         val now = Date()
-        val expiryDate = Date(now.time + jwtExpirationMs)
+        val expiryDate = Date(now.time + jwtProperties.expiration)
 
         return Jwts.builder()
             .subject(userId)

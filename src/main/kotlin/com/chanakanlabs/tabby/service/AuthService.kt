@@ -19,7 +19,9 @@ class AuthService(
     private val userRepository: UserRepository,
     private val passwordEncoder: PasswordEncoder,
     private val jwtTokenProvider: JwtTokenProvider,
-    private val tabRepository: TabRepository // For guest migrate
+    private val tabRepository: TabRepository, // For guest migrate
+    private val userProfileService: UserProfileService,
+    private val friendService: FriendService,
 ) {
 
     @Transactional
@@ -34,11 +36,12 @@ class AuthService(
             fullName = request.fullName
             displayName = request.displayName ?: request.fullName
         }
-        userRepository.save(user)
+        val savedUser = userRepository.save(user)
+        friendService.linkContactsToUser(savedUser)
 
         return AuthResponse(
-            accessToken = jwtTokenProvider.generateToken(user.id.toString(), user.email),
-            user = sanitizeUser(user)
+            accessToken = jwtTokenProvider.generateToken(savedUser.id.toString(), savedUser.email),
+            user = userProfileService.toUserDto(savedUser)
         )
     }
 
@@ -52,7 +55,7 @@ class AuthService(
 
         return AuthResponse(
             accessToken = jwtTokenProvider.generateToken(user.id.toString(), user.email),
-            user = sanitizeUser(user)
+            user = userProfileService.toUserDto(user)
         )
     }
 
@@ -68,15 +71,18 @@ class AuthService(
             fullName = request.fullName
             displayName = request.displayName ?: request.fullName
         }
-        userRepository.save(user)
+        val savedUser = userRepository.save(user)
+        friendService.linkContactsToUser(savedUser)
 
         request.tabs?.forEach { guestTab ->
             val tab = Tab().apply {
                 id = UUID.fromString(guestTab.id)
-                this.user = user
+                this.user = savedUser
                 merchantName = guestTab.merchantName
                 date = OffsetDateTime.parse(guestTab.date).toLocalDateTime()
                 totalBill = guestTab.totalBill
+                discountAmount = guestTab.discountAmount
+                vatInclusive = guestTab.vatInclusive
                 status = if (guestTab.status == "settled") TabStatus.SETTLED else TabStatus.ACTIVE
             }
 
@@ -121,19 +127,8 @@ class AuthService(
         }
 
         return AuthResponse(
-            accessToken = jwtTokenProvider.generateToken(user.id.toString(), user.email),
-            user = sanitizeUser(user)
-        )
-    }
-
-    private fun sanitizeUser(user: User): UserDto {
-        return UserDto(
-            id = user.id!!,
-            email = user.email,
-            fullName = user.fullName,
-            displayName = user.displayName,
-            avatarUrl = user.avatarUrl,
-            createdAt = user.createdAt!!
+            accessToken = jwtTokenProvider.generateToken(savedUser.id.toString(), savedUser.email),
+            user = userProfileService.toUserDto(savedUser)
         )
     }
 }

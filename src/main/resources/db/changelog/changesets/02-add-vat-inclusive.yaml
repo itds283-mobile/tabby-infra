@@ -1,0 +1,14 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2
+      author: chanakan5591
+      changes:
+        - addColumn:
+            tableName: tabs
+            columns:
+              - column:
+                  name: vat_inclusive
+                  type: BOOLEAN
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false

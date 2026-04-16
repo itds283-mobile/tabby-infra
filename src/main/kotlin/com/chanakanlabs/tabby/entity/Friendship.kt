@@ -16,6 +16,9 @@ class Friendship : BaseEntity() {
     @Column(name = "friend_user_id")
     var friendUserId: String? = null
 
+    @Column(name = "friend_email")
+    var friendEmail: String? = null
+
     @Column(name = "friend_name", nullable = false)
     lateinit var friendName: String
 }

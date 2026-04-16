@@ -24,6 +24,18 @@ class Tab : BaseEntity() {
     @Column(name = "total_bill", precision = 12, scale = 2)
     var totalBill: BigDecimal = BigDecimal.ZERO
 
+    @Column(name = "tax_amount", precision = 12, scale = 2)
+    var taxAmount: BigDecimal = BigDecimal.ZERO
+
+    @Column(name = "service_charge_amount", precision = 12, scale = 2)
+    var serviceChargeAmount: BigDecimal = BigDecimal.ZERO
+
+    @Column(name = "discount_amount", precision = 12, scale = 2)
+    var discountAmount: BigDecimal = BigDecimal.ZERO
+
+    @Column(name = "vat_inclusive", nullable = false)
+    var vatInclusive: Boolean = true
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     var status: TabStatus = TabStatus.ACTIVE

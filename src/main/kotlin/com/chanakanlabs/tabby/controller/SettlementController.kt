@@ -3,10 +3,12 @@ package com.chanakanlabs.tabby.controller
 import com.chanakanlabs.tabby.dto.SettlementResponse
 import com.chanakanlabs.tabby.security.CurrentUser
 import com.chanakanlabs.tabby.service.SettlementService
+import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.tags.Tag
+import org.springframework.http.MediaType
 import org.springframework.web.bind.annotation.*
 import org.springframework.web.multipart.MultipartFile
 
@@ -23,6 +25,7 @@ class SettlementController(private val settlementService: SettlementService) {
         ApiResponse(responseCode = "404", description = "Settlement not found")
     )
     fun markPaid(
+        @Parameter(hidden = true)
         @CurrentUser("userId") userId: String,
         @PathVariable id: String
     ): Map<String, Any?> {
@@ -30,7 +33,10 @@ class SettlementController(private val settlementService: SettlementService) {
         return settlementService.markSettled(userId, id)
     }
     
-    @PostMapping("/{id}/pay-via-slip")
+    @PostMapping(
+        "/{id}/pay-via-slip",
+        consumes = [MediaType.MULTIPART_FORM_DATA_VALUE]
+    )
     @Operation(summary = "Pay settlement via slip", description = "Debtor uploads a payment slip to verify and auto-settle the debt")
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Slip validated and settlement marked as paid"),
@@ -39,9 +45,10 @@ class SettlementController(private val settlementService: SettlementService) {
         ApiResponse(responseCode = "404", description = "Settlement not found")
     )
     fun payViaSlip(
+        @Parameter(hidden = true)
         @CurrentUser("userId") userId: String,
         @PathVariable id: String,
-        @RequestParam("image") file: MultipartFile
+        @RequestPart("image") file: MultipartFile
     ): Map<String, Any?> {
         // Authenticated Debtor uploads slip to automatically verify and settle
         return settlementService.payViaSlip(userId, id, file)
@@ -50,7 +57,7 @@ class SettlementController(private val settlementService: SettlementService) {
     @GetMapping
     @Operation(summary = "Get settlement history", description = "Retrieve a list of past and pending settlements for the authenticated user")
     @ApiResponse(responseCode = "200", description = "Successfully retrieved settlement history")
-    fun getHistory(@CurrentUser("userId") userId: String): List<SettlementResponse> {
+    fun getHistory(@Parameter(hidden = true) @CurrentUser("userId") userId: String): List<SettlementResponse> {
         return settlementService.getHistory(userId)
     }
 }

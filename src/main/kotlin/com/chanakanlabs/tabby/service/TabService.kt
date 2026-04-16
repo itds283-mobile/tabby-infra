@@ -8,7 +8,9 @@ import com.chanakanlabs.tabby.exception.NotFoundException
 import com.chanakanlabs.tabby.repository.*
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.multipart.MultipartFile
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -20,8 +22,20 @@ class TabService(
     private val tabItemRepository: TabItemRepository,
     private val tabParticipantRepository: TabParticipantRepository,
     private val itemSplitRepository: ItemSplitRepository,
-    private val settlementRepository: SettlementRepository
+    private val settlementRepository: SettlementRepository,
+    private val mediaStorageService: MediaStorageService
 ) {
+
+    @Transactional(readOnly = true)
+    fun getTabDetail(userId: String, tabId: String): TabResponse {
+        val tabUuid = UUID.fromString(tabId)
+        val userUuid = UUID.fromString(userId)
+
+        val tab = tabRepository.findByUserIdAndId(userUuid, tabUuid)
+            ?: throw NotFoundException("Tab not found")
+
+        return serializeTab(tab, userId)
+    }
 
     @Transactional
     fun splitTab(userId: String, tabId: String, request: SplitTabRequest): TabResponse {
@@ -78,21 +92,27 @@ class TabService(
         return serializeTab(tab, userId)
     }
 
+    @Transactional
+    fun updateReceiptImage(userId: String, tabId: String, file: MultipartFile): TabResponse {
+        val tabUuid = UUID.fromString(tabId)
+        val userUuid = UUID.fromString(userId)
+
+        val tab = tabRepository.findByUserIdAndId(userUuid, tabUuid)
+            ?: throw NotFoundException("Tab not found")
+
+        val storedMedia = mediaStorageService.storeReceipt(userUuid, tabUuid, file)
+        tab.receiptImageUrl = storedMedia.objectKey
+
+        return serializeTab(tabRepository.save(tab), userId)
+    }
+
     private fun generateSettlements(tabId: UUID, tab: Tab) {
         // Remove old settlements
         val oldSettlements = settlementRepository.findByTabId(tabId)
         settlementRepository.deleteAll(oldSettlements)
         tab.settlements.clear()
 
-        val participantTotals = mutableMapOf<UUID, BigDecimal>()
-        tab.participants.forEach { participantTotals[it.id!!] = BigDecimal.ZERO }
-
-        tab.items.forEach { item ->
-            item.splits.forEach { split ->
-                val current = participantTotals[split.participant.id!!] ?: BigDecimal.ZERO
-                participantTotals[split.participant.id!!] = current + split.amount
-            }
-        }
+        val participantTotals = calculateParticipantTotals(tab)
 
         val meParticipant = tab.participants.find { it.isMe } ?: return
 
@@ -114,6 +134,8 @@ class TabService(
     }
 
     private fun serializeTab(tab: Tab, userId: String): TabResponse {
+        val participantTotals = calculateParticipantTotals(tab)
+
         val items = tab.items.map { item ->
             TabItemResponse(
                 id = item.id!!,
@@ -152,16 +174,11 @@ class TabService(
             )
         }
 
-        val meParticipant = participants.find { it.isMe }
-        var yourShare = BigDecimal.ZERO
-        if (meParticipant != null) {
-            for (item in items) {
-                for (split in item.splits) {
-                    if (split.participantId == meParticipant.id) {
-                        yourShare += split.amount
-                    }
-                }
-            }
+        val meParticipant = tab.participants.find { it.isMe }
+        val yourShare = if (meParticipant?.id != null) {
+            participantTotals[meParticipant.id!!] ?: BigDecimal.ZERO
+        } else {
+            BigDecimal.ZERO
         }
 
         return TabResponse(
@@ -169,8 +186,12 @@ class TabService(
             merchantName = tab.merchantName,
             date = tab.date,
             totalBill = tab.totalBill,
+            taxAmount = tab.taxAmount,
+            vatInclusive = tab.vatInclusive,
+            serviceChargeAmount = tab.serviceChargeAmount,
+            discountAmount = tab.discountAmount,
             status = tab.status,
-            receiptImageUrl = tab.receiptImageUrl,
+            receiptImageUrl = mediaStorageService.resolveMediaReference(tab.receiptImageUrl),
             createdAt = tab.createdAt,
             updatedAt = tab.updatedAt,
             items = items,
@@ -178,6 +199,83 @@ class TabService(
             settlements = settlements,
             yourShare = yourShare
         )
+    }
+
+    private fun calculateParticipantTotals(tab: Tab): Map<UUID, BigDecimal> {
+        val participantTotals = mutableMapOf<UUID, BigDecimal>()
+        tab.participants.forEach { participant ->
+            participantTotals[participant.id!!] = BigDecimal.ZERO
+        }
+
+        tab.items.forEach { item ->
+            item.splits.forEach { split ->
+                val participantId = split.participant.id!!
+                val current = participantTotals[participantId] ?: BigDecimal.ZERO
+                participantTotals[participantId] = current + split.amount
+            }
+        }
+
+        val itemWeights = tab.participants.map { participant ->
+            participantTotals[participant.id!!] ?: BigDecimal.ZERO
+        }
+
+        val baseTotal = participantTotals.values.fold(BigDecimal.ZERO, BigDecimal::add)
+        val targetTotal = if (tab.totalBill > BigDecimal.ZERO) {
+            tab.totalBill
+        } else {
+            baseTotal + tab.serviceChargeAmount - tab.discountAmount + if (tab.vatInclusive) BigDecimal.ZERO else tab.taxAmount
+        }
+
+        val adjustment = targetTotal - baseTotal
+        if (adjustment.compareTo(BigDecimal.ZERO) != 0 && itemWeights.isNotEmpty()) {
+            val allocations = allocateProportionalAmounts(adjustment.abs(), itemWeights)
+            val direction = if (adjustment > BigDecimal.ZERO) BigDecimal.ONE else BigDecimal.ONE.negate()
+
+            tab.participants.forEachIndexed { index, participant ->
+                val participantId = participant.id!!
+                val current = participantTotals[participantId] ?: BigDecimal.ZERO
+                participantTotals[participantId] = current + (allocations[index] * direction)
+            }
+        }
+
+        return participantTotals
+    }
+
+    private fun allocateProportionalAmounts(
+        totalAmount: BigDecimal,
+        weights: List<BigDecimal>
+    ): List<BigDecimal> {
+        if (weights.isEmpty()) return emptyList()
+        if (totalAmount <= BigDecimal.ZERO) return List(weights.size) { BigDecimal.ZERO }
+
+        val totalWeight = weights.fold(BigDecimal.ZERO, BigDecimal::add)
+        if (totalWeight <= BigDecimal.ZERO) {
+            return calculateSplitAmounts(totalAmount, weights.size)
+        }
+
+        val targetCents = totalAmount.movePointRight(2).setScale(0, RoundingMode.HALF_UP).toLong()
+        val shares = weights.mapIndexed { index, weight ->
+            val exactShare = totalAmount.multiply(weight).divide(totalWeight, 12, RoundingMode.HALF_UP)
+            val shareInCents = exactShare.movePointRight(2)
+            val floorCents = shareInCents.setScale(0, RoundingMode.DOWN).toLong()
+            val fraction = shareInCents.subtract(BigDecimal.valueOf(floorCents))
+            WeightedShare(index, floorCents, fraction)
+        }.toMutableList()
+
+        var allocatedCents = shares.fold(0L) { sum, share -> sum + share.floorCents }
+        var remainder = (targetCents - allocatedCents).toInt()
+        if (remainder > 0) {
+            shares.sortWith(compareByDescending<WeightedShare> { it.fraction }.thenBy { it.index })
+            var position = 0
+            while (remainder > 0) {
+                shares[position % shares.size].floorCents += 1
+                remainder -= 1
+                position += 1
+            }
+            shares.sortBy { it.index }
+        }
+
+        return shares.map { BigDecimal.valueOf(it.floorCents, 2) }
     }
 
     fun calculateStatelessSplits(request: GuestCalculateRequest): GuestCalculateResponse {
@@ -218,3 +316,9 @@ class TabService(
         }
     }
 }
+
+private data class WeightedShare(
+    val index: Int,
+    var floorCents: Long,
+    val fraction: BigDecimal,
+)

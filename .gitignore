@@ -36,6 +36,7 @@ out/
 ### VS Code ###
 .vscode/
 .claude/
+.env
 
 ### macOS ###
 .DS_Store

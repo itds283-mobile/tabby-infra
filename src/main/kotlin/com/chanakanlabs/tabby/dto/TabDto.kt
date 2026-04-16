@@ -11,7 +11,7 @@ import java.time.LocalDateTime
 import java.util.UUID
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Request payload for assigning item splits within a tab")
 data class ItemSplitAssignmentRequest(
     @field:NotBlank val tabItemId: String,
     @field:NotBlank val participantId: String,
@@ -19,13 +19,13 @@ data class ItemSplitAssignmentRequest(
 )
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Request payload for splitting a tab across participants")
 data class SplitTabRequest(
     @field:Valid val splits: List<ItemSplitAssignmentRequest> = emptyList()
 )
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Split result for a single tab item assignment")
 data class TabItemSplitResponse(
     val id: UUID,
     val participantId: UUID,
@@ -34,7 +34,7 @@ data class TabItemSplitResponse(
 )
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Tab item with its assigned participant splits")
 data class TabItemResponse(
     val id: UUID,
     val name: String,
@@ -44,7 +44,7 @@ data class TabItemResponse(
 )
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Participant associated with a tab")
 data class TabParticipantResponse(
     val id: UUID,
     val name: String,
@@ -53,12 +53,16 @@ data class TabParticipantResponse(
 )
 
 
-@io.swagger.v3.oas.annotations.media.Schema(description = "Data Transfer Object")
+@Schema(description = "Complete tab details including items, participants, settlements, and the current user's share")
 data class TabResponse(
     val id: UUID,
     val merchantName: String,
     val date: LocalDateTime,
     val totalBill: BigDecimal,
+    val taxAmount: BigDecimal,
+    val vatInclusive: Boolean,
+    val serviceChargeAmount: BigDecimal,
+    val discountAmount: BigDecimal,
     val status: TabStatus,
     val receiptImageUrl: String?,
     val createdAt: LocalDateTime?,

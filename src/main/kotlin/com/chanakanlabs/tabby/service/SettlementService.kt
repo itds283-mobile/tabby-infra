@@ -27,29 +27,22 @@ class SettlementService(
         val settlement = settlementRepository.findById(settlementUuid)
             .orElseThrow { NotFoundException("Settlement not found") }
 
-        // Must be a valid participant trying to pay
-        // We'll enforce that the authed user is the debtor in future iterations
-        // if (settlement.fromParticipant.userId != userId) ...
-
         if (settlement.settledAt != null) {
             throw ForbiddenException("Settlement is already paid.")
         }
 
-        // Share the core slip verification engine with Guest/Stateless endpoint
+        // Verify the slip via the RDCW API
         val verificationResult = slipVerificationService.verifySlip(file)
-        
-        val isSuccess = verificationResult["success"] as? Boolean ?: false
-        if (!isSuccess) {
-            val msg = verificationResult["message"]
-            throw ForbiddenException("Slip verification failed: $msg")
+
+        if (!verificationResult.success) {
+            throw ForbiddenException("Slip verification failed: ${verificationResult.message}")
         }
 
-        val data = verificationResult["data"] as? Map<*, *>
-        val qrAmount = data?.get("qrAmount") as? Double
-        
+        val slipAmount = verificationResult.data?.amount
+
         // Verify Amount matches
-        if (qrAmount == null || BigDecimal(qrAmount).compareTo(settlement.amount) != 0) {
-            throw ForbiddenException("Slip amount ($qrAmount) does not match settlement amount (\${settlement.amount}).")
+        if (slipAmount == null || slipAmount.compareTo(settlement.amount) != 0) {
+            throw ForbiddenException("Slip amount ($slipAmount) does not match settlement amount (${settlement.amount}).")
         }
 
         // Mark successfully paid

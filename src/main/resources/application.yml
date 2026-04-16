@@ -5,6 +5,11 @@ server:
     context-path: /api
 
 spring:
+  application:
+    name: tabby
+    version: ${APP_VERSION:0.0.1-SNAPSHOT}
+  config:
+    import: optional:file:.env[.properties]
   servlet:
     multipart:
       max-file-size: 50MB
@@ -27,6 +32,25 @@ spring:
         dialect: org.hibernate.dialect.PostgreSQLDialect
     show-sql: false
 
+management:
+  tracing:
+    export:
+      enabled: true
+      otlp:
+        enabled: ${OTEL_EXPORTER_OTLP_ENABLED:false}
+    propagation:
+      type: w3c
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  opentelemetry:
+    resource-attributes:
+      service.name: ${spring.application.name}
+      service.version: ${spring.application.version}
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+
 jwt:
   secret: ${JWT_SECRET}
   expiration: 604800000 # 7 days in milliseconds (7 * 24 * 60 * 60 * 1000)
@@ -41,3 +65,40 @@ logging:
 opentyphoon:
   api-key: ${TYPHOON_API_KEY}
   base-url: ${TYPHOON_BASE_URL:https://api.opentyphoon.ai/v1}
+
+rdcw:
+  client-id: ${RDCW_CLIENT_ID}
+  client-secret: ${RDCW_CLIENT_SECRET}
+  base-url: ${RDCW_BASE_URL:https://suba.rdcw.co.th/v2}
+
+cloudflare:
+  r2:
+    enabled: ${CF_R2_ENABLED:false}
+    endpoint: ${CF_R2_ENDPOINT:}
+    bucket: ${CF_R2_BUCKET:}
+    access-key-id: ${CF_R2_ACCESS_KEY_ID:}
+    secret-access-key: ${CF_R2_SECRET_ACCESS_KEY:}
+    public-base-url: ${CF_R2_PUBLIC_BASE_URL:}
+    region: ${CF_R2_REGION:auto}
+    avatar-max-dimension: ${CF_R2_AVATAR_MAX_DIMENSION:512}
+    avatar-jpeg-quality: ${CF_R2_AVATAR_JPEG_QUALITY:0.82}
+    receipt-max-longest-side: ${CF_R2_RECEIPT_MAX_LONGEST_SIDE:1920}
+    presign-duration-minutes: ${CF_R2_PRESIGN_DURATION_MINUTES:60}
+
+---
+
+spring:
+  config:
+    activate:
+      on-profile: "production | prod"
+
+logging:
+  structured:
+    format:
+      console: logstash
+    json:
+      add:
+        application: ${spring.application.name}
+        applicationVersion: ${spring.application.version}
+      context:
+        include: true

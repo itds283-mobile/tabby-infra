@@ -40,7 +40,7 @@ databaseChangeLog:
               - column:
                   name: avatar_url
                   type: VARCHAR(255)
-        
+
         - createTable:
             tableName: friendships
             columns:
@@ -65,10 +65,14 @@ databaseChangeLog:
                   name: friend_user_id
                   type: VARCHAR(255)
               - column:
+                  name: friend_email
+                  type: VARCHAR(255)
+              - column:
                   name: friend_name
                   type: VARCHAR(255)
                   constraints:
                     nullable: false
+
         - addUniqueConstraint:
             tableName: friendships
             columnNames: user_id, friend_user_id
@@ -146,6 +150,24 @@ databaseChangeLog:
               - column:
                   name: total_bill
                   type: DECIMAL(12, 2)
+              - column:
+                  name: tax_amount
+                  type: DECIMAL(12, 2)
+                  defaultValueNumeric: 0.00
+                  constraints:
+                    nullable: false
+              - column:
+                  name: service_charge_amount
+                  type: DECIMAL(12, 2)
+                  defaultValueNumeric: 0.00
+                  constraints:
+                    nullable: false
+              - column:
+                  name: discount_amount
+                  type: DECIMAL(12, 2)
+                  defaultValueNumeric: 0.00
+                  constraints:
+                    nullable: false
               - column:
                   name: status
                   type: VARCHAR(255)
@@ -298,13 +320,42 @@ databaseChangeLog:
                   name: settled_at
                   type: TIMESTAMP
 
+        - createTable:
+            tableName: friend_requests
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+              - column:
+                  name: requester_user_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: requestee_user_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: request_message
+                  type: VARCHAR(500)
+
         - addForeignKeyConstraint:
             baseTableName: friendships
             baseColumnNames: user_id
             referencedTableName: users
             referencedColumnNames: id
             constraintName: fk_friendships_user_id
-            
+
         - addForeignKeyConstraint:
             baseTableName: payment_methods
             baseColumnNames: user_id
@@ -367,3 +418,22 @@ databaseChangeLog:
             referencedTableName: tab_participants
             referencedColumnNames: id
             constraintName: fk_settlements_to_participant_id
+
+        - addForeignKeyConstraint:
+            baseTableName: friend_requests
+            baseColumnNames: requester_user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            constraintName: fk_friend_requests_requester_user_id
+
+        - addForeignKeyConstraint:
+            baseTableName: friend_requests
+            baseColumnNames: requestee_user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            constraintName: fk_friend_requests_requestee_user_id
+
+        - addUniqueConstraint:
+            tableName: friend_requests
+            columnNames: requester_user_id, requestee_user_id
+            constraintName: ux_friend_requests_requester_requestee

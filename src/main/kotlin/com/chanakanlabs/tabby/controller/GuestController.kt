@@ -2,6 +2,7 @@ package com.chanakanlabs.tabby.controller
 
 import com.chanakanlabs.tabby.dto.ReceiptProcessResponse
 import com.chanakanlabs.tabby.service.ReceiptOcrService
+import com.chanakanlabs.tabby.dto.SlipVerificationResponse
 import com.chanakanlabs.tabby.service.SlipVerificationService
 import com.chanakanlabs.tabby.dto.GuestCalculateRequest
 import com.chanakanlabs.tabby.dto.GuestCalculateResponse
@@ -10,8 +11,10 @@ import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.tags.Tag
+import org.springframework.http.MediaType
 import org.springframework.web.bind.annotation.*
 import org.springframework.web.multipart.MultipartFile
+import java.util.concurrent.CompletableFuture
 
 @RestController
 @RequestMapping("/guest")
@@ -23,24 +26,30 @@ class GuestController(
 ) {
 
     // Stateless Receipt OCR execution for Guests
-    @PostMapping("/receipt/process")
-    @Operation(summary = "Process receipt OCR (Guest)", description = "Perform OCR extraction on a receipt without requiring authorization")
+    @PostMapping(
+        "/receipt/process",
+        consumes = [MediaType.MULTIPART_FORM_DATA_VALUE]
+    )
+    @Operation(summary = "Process receipt OCR (Guest)", description = "Perform OCR extraction on a receipt without requiring authorization and return items, item discounts, receipt discounts, quantities, tax or VAT, service charge, and the grand total")
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Receipt processed successfully"),
         ApiResponse(responseCode = "400", description = "Invalid file or parameters")
     )
-    fun processReceiptGuest(@RequestParam("image") file: MultipartFile): ReceiptProcessResponse {
+    fun processReceiptGuest(@RequestPart("image") file: MultipartFile): CompletableFuture<ReceiptProcessResponse> {
         return receiptOcrService.processReceipt(file)
     }
 
     // Stateless Slip/QR verification execution for Guests
-    @PostMapping("/slip/verify")
+    @PostMapping(
+        "/slip/verify",
+        consumes = [MediaType.MULTIPART_FORM_DATA_VALUE]
+    )
     @Operation(summary = "Verify Slip (Guest)", description = "Verify a payment slip using a QR code snapshot without requiring authorization")
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Slip verified successfully"),
         ApiResponse(responseCode = "400", description = "Invalid slip or parameters")
     )
-    fun verifySlipGuest(@RequestParam("image") file: MultipartFile): Map<String, Any?> {
+    fun verifySlipGuest(@RequestPart("image") file: MultipartFile): SlipVerificationResponse {
         return slipVerificationService.verifySlip(file)
     }
 
