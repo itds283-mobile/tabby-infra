@@ -1,0 +1,94 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${DB_DATABASE}
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=$$POSTGRES_PASSWORD pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: build
+    command: ["./gradlew", "update", "--no-daemon"]
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${DB_USERNAME}
+      RABBITMQ_DEFAULT_PASS: ${DB_PASSWORD}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      PORT: 3000
+      SPRING_PROFILES_ACTIVE: production
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${DB_USERNAME}
+      RABBITMQ_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      TYPHOON_API_KEY: ${TYPHOON_API_KEY}
+      TYPHOON_BASE_URL: ${TYPHOON_BASE_URL:-https://api.opentyphoon.ai/v1}
+      RDCW_CLIENT_ID: ${RDCW_CLIENT_ID:-}
+      RDCW_CLIENT_SECRET: ${RDCW_CLIENT_SECRET:-}
+      RDCW_BASE_URL: ${RDCW_BASE_URL:-https://suba.rdcw.co.th/v2}
+      CF_R2_ENABLED: ${CF_R2_ENABLED:-false}
+      CF_R2_ENDPOINT: ${CF_R2_ENDPOINT:-}
+      CF_R2_BUCKET: ${CF_R2_BUCKET:-}
+      CF_R2_ACCESS_KEY_ID: ${CF_R2_ACCESS_KEY_ID:-}
+      CF_R2_SECRET_ACCESS_KEY: ${CF_R2_SECRET_ACCESS_KEY:-}
+      CF_R2_PUBLIC_BASE_URL: ${CF_R2_PUBLIC_BASE_URL:-}
+      CF_R2_REGION: ${CF_R2_REGION:-auto}
+      CF_R2_AVATAR_MAX_DIMENSION: ${CF_R2_AVATAR_MAX_DIMENSION:-512}
+      CF_R2_AVATAR_JPEG_QUALITY: ${CF_R2_AVATAR_JPEG_QUALITY:-0.82}
+      CF_R2_RECEIPT_MAX_LONGEST_SIDE: ${CF_R2_RECEIPT_MAX_LONGEST_SIDE:-1920}
+      CF_R2_PRESIGN_DURATION_MINUTES: ${CF_R2_PRESIGN_DURATION_MINUTES:-60}
+    ports:
+      - "3000:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  rabbitmq-data:

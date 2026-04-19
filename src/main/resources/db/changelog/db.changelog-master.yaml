@@ -1,5 +1,7 @@
 databaseChangeLog:
   - include:
-      file: db/changelog/changesets/01-initial-schema.yaml
+      file: changesets/01-initial-schema.yaml
+      relativeToChangelogFile: true
   - include:
-      file: db/changelog/changesets/02-add-vat-inclusive.yaml
+      file: changesets/02-receipt-ocr-jobs.yaml
+      relativeToChangelogFile: true

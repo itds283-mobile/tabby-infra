@@ -10,6 +10,11 @@ spring:
     version: ${APP_VERSION:0.0.1-SNAPSHOT}
   config:
     import: optional:file:.env[.properties]
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
   servlet:
     multipart:
       max-file-size: 50MB
@@ -84,6 +89,13 @@ cloudflare:
     avatar-jpeg-quality: ${CF_R2_AVATAR_JPEG_QUALITY:0.82}
     receipt-max-longest-side: ${CF_R2_RECEIPT_MAX_LONGEST_SIDE:1920}
     presign-duration-minutes: ${CF_R2_PRESIGN_DURATION_MINUTES:60}
+
+tabby:
+  rate-limit:
+    rdcw:
+      max-concurrent: ${TABBY_RDCW_MAX_CONCURRENT:4}
+    ocr:
+      worker-concurrency: ${TABBY_OCR_WORKER_CONCURRENCY:2}
 
 ---
 

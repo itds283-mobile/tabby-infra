@@ -3,9 +3,7 @@ package com.chanakanlabs.tabby.service
 import com.chanakanlabs.tabby.dto.ReceiptDataDto
 import com.chanakanlabs.tabby.dto.ReceiptProcessResponse
 import com.chanakanlabs.tabby.config.OpenTyphoonProperties
-import com.fasterxml.jackson.annotation.JsonProperty
 import org.slf4j.LoggerFactory
-import org.springframework.scheduling.annotation.Async
 import org.springframework.core.io.ByteArrayResource
 import org.springframework.http.ContentDisposition
 import org.springframework.http.HttpEntity
@@ -24,7 +22,6 @@ import org.springframework.web.server.ResponseStatusException
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
 import java.math.BigDecimal
-import java.util.concurrent.CompletableFuture
 
 @Service
 class ReceiptOcrService(
@@ -35,12 +32,23 @@ class ReceiptOcrService(
     private val restTemplate = RestTemplate()
     private val receiptImagePreprocessor = ReceiptImagePreprocessor()
 
-    @Async("imageProcessingExecutor")
-    fun processReceipt(file: MultipartFile): CompletableFuture<ReceiptProcessResponse> {
+    fun processReceipt(file: MultipartFile): ReceiptProcessResponse {
+        val originalFilename = file.originalFilename?.takeIf { it.isNotBlank() } ?: "receipt.jpg"
+        return processReceipt(
+            imageBytes = file.bytes,
+            originalFilename = originalFilename,
+        )
+    }
+
+    fun processReceipt(
+        imageBytes: ByteArray,
+        originalFilename: String,
+        onProgress: ((String) -> Unit)? = null,
+    ): ReceiptProcessResponse {
         logger.info("Receipt OCR processing requested using OpenTyphoon API")
 
-        // Step 1: Request text extraction via OCR model
-        val extractedText = performOcr(file)
+        onProgress?.invoke("Performing OCR.")
+        val extractedText = performOcr(imageBytes, originalFilename)
         
         if (extractedText.isNullOrBlank()) {
             logger.warn("Extracted text was null or blank")
@@ -52,18 +60,18 @@ class ReceiptOcrService(
 
         logger.debug("Successfully extracted OCR text: \n{}", extractedText)
 
-        // Step 2: Format the text properly relying on an LLM
+        onProgress?.invoke("Formatting receipt data.")
         val formattedData = formatReceiptData(extractedText)
 
-        return CompletableFuture.completedFuture(ReceiptProcessResponse(
+        return ReceiptProcessResponse(
             success = true,
             message = "Receipt processed successfully.",
             data = formattedData
-        ))
+        )
     }
 
-    private fun performOcr(file: MultipartFile): String? {
-        val candidates = receiptImagePreprocessor.prepareCandidates(file)
+    private fun performOcr(imageBytes: ByteArray, originalFilename: String): String? {
+        val candidates = receiptImagePreprocessor.prepareCandidates(imageBytes, originalFilename)
         var lastExtractedText: String? = null
 
         candidates.forEachIndexed { index, candidate ->
@@ -250,7 +258,7 @@ class ReceiptOcrService(
                 TyphoonMessage("user", "Here is the raw extracted text:\n\n$extractedText")
             ),
             temperature = 0.1,
-            maxTokens = 4096
+            max_tokens = 4096
         )
 
         val requestEntity = HttpEntity(requestBody, headers)
@@ -420,7 +428,7 @@ private data class TyphoonChatRequest(
     val model: String,
     val messages: List<TyphoonMessage>,
     val temperature: Double,
-    @JsonProperty("max_tokens") val maxTokens: Int,
+    val max_tokens: Int,
 )
 
 private data class TyphoonMessage(
