@@ -6,5 +6,6 @@ import java.time.LocalDateTime
 import java.util.UUID
 
 interface TabParticipantRepository : JpaRepository<TabParticipant, UUID> {
+    fun findByTabUserIdAndUpdatedAtGreaterThan(userId: UUID, date: LocalDateTime): List<TabParticipant>
     fun findByTabIdInAndUpdatedAtGreaterThan(tabIds: List<UUID>, date: LocalDateTime): List<TabParticipant>
 }

@@ -3,12 +3,21 @@ package com.chanakanlabs.tabby.security
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import org.slf4j.LoggerFactory
 import org.slf4j.MDC
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
 
 @Component
 class RequestMetadataFilter : OncePerRequestFilter() {
+
+    private val logger = LoggerFactory.getLogger(RequestMetadataFilter::class.java)
+
+    override fun shouldNotFilter(request: HttpServletRequest): Boolean {
+        val normalized = normalizedRequestPath(request)
+        val requestUri = request.requestURI
+        return normalized == "/health" || requestUri == "/health" || requestUri == "/api/health"
+    }
 
     override fun doFilterInternal(
         request: HttpServletRequest,
@@ -29,13 +38,49 @@ class RequestMetadataFilter : OncePerRequestFilter() {
         MDC.put(APP_VERSION_KEY, appVersion)
         MDC.put(CLIENT_OS_KEY, clientOs)
 
+        val requestSummary = requestSummary(request)
+        val startedAtNanos = System.nanoTime()
+
+        logger.debug(
+            "HTTP request started: {} traceId={} appVersion={} clientOs={}",
+            requestSummary,
+            MDC.get(TRACE_ID_KEY) ?: incomingTraceId ?: "-",
+            appVersion,
+            clientOs,
+        )
+
         try {
             filterChain.doFilter(request, response)
         } finally {
+            val durationMs = (System.nanoTime() - startedAtNanos) / 1_000_000
+            logger.debug(
+                "HTTP request completed: {} status={} durationMs={} traceId={}",
+                requestSummary,
+                response.status,
+                durationMs,
+                MDC.get(TRACE_ID_KEY) ?: incomingTraceId ?: "-",
+            )
             restoreMdcValue(TRACE_ID_KEY, previousTraceId)
             restoreMdcValue(APP_VERSION_KEY, previousAppVersion)
             restoreMdcValue(CLIENT_OS_KEY, previousClientOs)
         }
+    }
+
+    private fun normalizedRequestPath(request: HttpServletRequest): String {
+        val contextPath = request.contextPath.orEmpty()
+        val requestUri = request.requestURI
+
+        if (contextPath.isNotEmpty() && requestUri.startsWith(contextPath)) {
+            val normalized = requestUri.removePrefix(contextPath)
+            return normalized.ifBlank { "/" }
+        }
+
+        return requestUri
+    }
+
+    private fun requestSummary(request: HttpServletRequest): String {
+        val queryString = request.queryString?.let { "?$it" } ?: ""
+        return "${request.method} ${request.requestURI}$queryString"
     }
 
     private fun String?.normalizedHeaderValue(): String {

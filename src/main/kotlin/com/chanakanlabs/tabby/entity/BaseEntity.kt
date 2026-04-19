@@ -9,7 +9,7 @@ import java.util.UUID
 @MappedSuperclass
 abstract class BaseEntity {
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
+    @Column(nullable = false, updatable = false)
     var id: UUID? = null
 
     @CreationTimestamp
@@ -19,4 +19,11 @@ abstract class BaseEntity {
     @UpdateTimestamp
     @Column(name = "updated_at")
     var updatedAt: LocalDateTime? = null
+
+    @PrePersist
+    fun ensureId() {
+        if (id == null) {
+            id = UUID.randomUUID()
+        }
+    }
 }

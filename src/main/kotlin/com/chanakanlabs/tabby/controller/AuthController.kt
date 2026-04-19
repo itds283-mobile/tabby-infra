@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
+import jakarta.servlet.http.HttpServletRequest
 import org.springframework.web.bind.annotation.*
 
 @Tag(name = "Authentication", description = "Endpoints for user registration, login, and guest account migration")
@@ -33,8 +34,19 @@ class AuthController(private val authService: AuthService) {
         ApiResponse(responseCode = "401", description = "Invalid credentials")
     )
     @PostMapping("/login")
-    fun login(@Valid @RequestBody request: LoginRequest): AuthResponse {
-        return authService.login(request)
+    fun login(
+        @Valid @RequestBody request: LoginRequest,
+        httpRequest: HttpServletRequest,
+    ): AuthResponse {
+        val remoteKey = httpRequest.getHeader("X-Forwarded-For")
+            ?.split(',')
+            ?.firstOrNull()
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: httpRequest.remoteAddr
+            ?: "unknown"
+
+        return authService.login(request, remoteKey)
     }
 
     @Operation(summary = "Migrate guest to user", description = "Registers a user and migrates their local guest tabs to the remote server.")

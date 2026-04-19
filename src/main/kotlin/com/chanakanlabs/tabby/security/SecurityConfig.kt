@@ -48,24 +48,31 @@ class SecurityConfig(
             .exceptionHandling { exceptions ->
                 exceptions.authenticationEntryPoint { request, response, authException ->
                     logSecurityRejection("authentication", request, authException)
-                    response.sendError(HttpServletResponse.SC_UNAUTHORIZED, authException.message)
+                    response.sendError(
+                        HttpServletResponse.SC_UNAUTHORIZED,
+                        clientMessage("Unauthorized", authException.message),
+                    )
                 }
                 exceptions.accessDeniedHandler { request, response, accessDeniedException ->
                     logSecurityRejection("access denied", request, accessDeniedException)
-                    response.sendError(HttpServletResponse.SC_FORBIDDEN, accessDeniedException.message)
+                    response.sendError(
+                        HttpServletResponse.SC_FORBIDDEN,
+                        clientMessage("Forbidden", accessDeniedException.message),
+                    )
                 }
             }
             .authorizeHttpRequests { authorize ->
                 authorize
                     .requestMatchers("/auth/**").permitAll()
                     .requestMatchers("/guest/**").permitAll()
+                    .requestMatchers("/health", "/api/health").permitAll()
                     .requestMatchers("/error").permitAll()
                     .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                     .anyRequest().authenticated()
             }
             .addFilterBefore(requestMetadataFilter, UsernamePasswordAuthenticationFilter::class.java)
-            .addFilterAfter(rateLimitingFilter, RequestMetadataFilter::class.java)
-            .addFilterAfter(jwtAuthFilter, RateLimitingFilter::class.java)
+            .addFilterAfter(jwtAuthFilter, RequestMetadataFilter::class.java)
+            .addFilterAfter(rateLimitingFilter, JwtAuthFilter::class.java)
 
         return http.build()
     }
@@ -85,6 +92,17 @@ class SecurityConfig(
 
     private fun isDevelopmentEnvironment(): Boolean {
         return !environment.acceptsProfiles(productionProfiles)
+    }
+
+    private fun clientMessage(genericMessage: String, detailedMessage: String?): String {
+        if (isDevelopmentEnvironment()) {
+            val detail = detailedMessage?.trim()
+            if (!detail.isNullOrEmpty()) {
+                return detail
+            }
+        }
+
+        return genericMessage
     }
 
     private fun logSecurityRejection(kind: String, request: HttpServletRequest, ex: Exception) {

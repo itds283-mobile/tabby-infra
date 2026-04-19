@@ -7,6 +7,7 @@ import com.chanakanlabs.tabby.exception.NotFoundException
 import com.chanakanlabs.tabby.exception.ForbiddenException
 import com.chanakanlabs.tabby.repository.SettlementRepository
 import com.chanakanlabs.tabby.repository.TabRepository
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.multipart.MultipartFile
@@ -21,11 +22,25 @@ class SettlementService(
     private val slipVerificationService: SlipVerificationService
 ) {
 
+    private val logger = LoggerFactory.getLogger(SettlementService::class.java)
+
     @Transactional
-    fun payViaSlip(userId: String, settlementId: String, file: MultipartFile): Map<String, Any?> {
+    fun payViaSlip(userId: String, settlementId: String, file: MultipartFile): SettlementResponse {
         val settlementUuid = UUID.fromString(settlementId)
         val settlement = settlementRepository.findById(settlementUuid)
             .orElseThrow { NotFoundException("Settlement not found") }
+
+        // Only the debtor (fromParticipant) may submit a slip to settle their own debt.
+        val debtorUserId = settlement.fromParticipant.userId
+        if (debtorUserId.isNullOrBlank() || debtorUserId != userId) {
+            logger.warn(
+                "Unauthorized slip payment attempt: settlementId={}, requesterUserId={}, debtorUserId={}",
+                settlementId,
+                userId,
+                debtorUserId ?: "-",
+            )
+            throw ForbiddenException("Only the debtor may pay this settlement via slip.")
+        }
 
         if (settlement.settledAt != null) {
             throw ForbiddenException("Settlement is already paid.")
@@ -35,14 +50,27 @@ class SettlementService(
         val verificationResult = slipVerificationService.verifySlip(file)
 
         if (!verificationResult.success) {
-            throw ForbiddenException("Slip verification failed: ${verificationResult.message}")
+            logger.warn(
+                "Slip verification rejected for settlementId={}: {}",
+                settlementId,
+                verificationResult.message,
+            )
+            throw ForbiddenException("Slip verification failed. Please check the slip and try again.")
         }
 
         val slipAmount = verificationResult.data?.amount
 
-        // Verify Amount matches
-        if (slipAmount == null || slipAmount.compareTo(settlement.amount) != 0) {
-            throw ForbiddenException("Slip amount ($slipAmount) does not match settlement amount (${settlement.amount}).")
+        // Compare with matched scale so 100.0 and 100.00 are treated equal.
+        val amountsMatch = slipAmount != null &&
+            slipAmount.stripTrailingZeros().compareTo(settlement.amount.stripTrailingZeros()) == 0
+        if (!amountsMatch) {
+            logger.warn(
+                "Slip amount mismatch: settlementId={}, expected={}, slip={}",
+                settlementId,
+                settlement.amount,
+                slipAmount ?: "-",
+            )
+            throw ForbiddenException("Slip amount does not match the requested settlement amount.")
         }
 
         // Mark successfully paid
@@ -50,7 +78,7 @@ class SettlementService(
     }
 
     @Transactional
-    fun markSettled(userId: String, settlementId: String): Map<String, Any?> {
+    fun markSettled(userId: String, settlementId: String): SettlementResponse {
         val settlementUuid = UUID.fromString(settlementId)
         val settlement = settlementRepository.findById(settlementUuid)
             .orElseThrow { NotFoundException("Settlement not found") }
@@ -63,7 +91,7 @@ class SettlementService(
         return markSettledInternal(settlement.id!!)
     }
 
-    private fun markSettledInternal(settlementUuid: UUID): Map<String, Any?> {
+    private fun markSettledInternal(settlementUuid: UUID): SettlementResponse {
         val settlement = settlementRepository.findById(settlementUuid).orElseThrow()
         
         settlement.settledAt = LocalDateTime.now()
@@ -77,10 +105,21 @@ class SettlementService(
             tabRepository.save(tab)
         }
 
-        return mapOf(
-            "id" to settlement.id!!,
-            "amount" to settlement.amount,
-            "settledAt" to settlement.settledAt
+        return SettlementResponse(
+            id = settlement.id!!,
+            tabId = settlement.tab.id!!,
+            merchantName = settlement.tab.merchantName,
+            fromParticipant = SettlementParticipantResponse(
+                settlement.fromParticipant.id!!,
+                settlement.fromParticipant.name
+            ),
+            toParticipant = SettlementParticipantResponse(
+                settlement.toParticipant.id!!,
+                settlement.toParticipant.name
+            ),
+            amount = settlement.amount,
+            settledAt = settlement.settledAt,
+            createdAt = settlement.createdAt
         )
     }
 

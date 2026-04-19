@@ -18,9 +18,29 @@ data class SyncTabDto(
     val discountAmount: String = "0.00",
     val status: TabStatus,
     val deletedAt: String? = null,
+    val createdAt: String? = null,
+    val groupId: String? = null,
+    val payerId: String? = null
+)
+
+@Schema(description = "Group payload used for sync operations")
+data class SyncGroupDto(
+    val id: String,
+    val name: String,
+    val updatedAt: String,
+    val deletedAt: String? = null,
     val createdAt: String? = null
 )
 
+@Schema(description = "Group participant payload used for sync operations")
+data class SyncGroupParticipantDto(
+    val id: String,
+    val groupId: String,
+    val name: String,
+    val me: Boolean,
+    val userId: String? = null,
+    val updatedAt: String = ""
+)
 
 @Schema(description = "Tab item payload used for sync operations")
 data class SyncTabItemDto(
@@ -38,7 +58,7 @@ data class SyncTabParticipantDto(
     val id: String,
     val tabId: String,
     val name: String,
-    val isMe: Boolean,
+    val me: Boolean,
     val userId: String? = null,
     val updatedAt: String = ""
 )
@@ -68,6 +88,8 @@ data class SyncSettlementDto(
 
 @Schema(description = "Request payload for pushing local sync changes")
 data class SyncPushRequest(
+    val groups: List<SyncGroupDto> = emptyList(),
+    val groupParticipants: List<SyncGroupParticipantDto> = emptyList(),
     val tabs: List<SyncTabDto> = emptyList(),
     val tabItems: List<SyncTabItemDto> = emptyList(),
     val tabParticipants: List<SyncTabParticipantDto> = emptyList(),
@@ -92,6 +114,8 @@ data class SyncPushResponse(
 
 @Schema(description = "Response returned after pulling sync changes")
 data class SyncPullResponse(
+    val groups: List<SyncGroupDto>,
+    val groupParticipants: List<SyncGroupParticipantDto>,
     val tabs: List<SyncTabDto>,
     val tabItems: List<SyncTabItemDto>,
     val tabParticipants: List<SyncTabParticipantDto>,

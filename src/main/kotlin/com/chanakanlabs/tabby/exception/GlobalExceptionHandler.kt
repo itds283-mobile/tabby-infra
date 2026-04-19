@@ -3,14 +3,18 @@ package com.chanakanlabs.tabby.exception
 import com.chanakanlabs.tabby.security.UserPrincipal
 import io.micrometer.tracing.Tracer
 import io.swagger.v3.oas.annotations.media.Schema
+import jakarta.persistence.EntityExistsException
 import jakarta.servlet.http.HttpServletRequest
 import org.slf4j.LoggerFactory
 import org.slf4j.MDC
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.core.env.Environment
 import org.springframework.core.env.Profiles
+import org.springframework.dao.CannotAcquireLockException
+import org.springframework.dao.PessimisticLockingFailureException
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.orm.ObjectOptimisticLockingFailureException
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.security.core.AuthenticationException
 import org.springframework.security.core.context.SecurityContextHolder
@@ -38,6 +42,7 @@ class NotFoundException(message: String) : RuntimeException(message)
 class ConflictException(message: String) : RuntimeException(message)
 class UnauthorizedException(message: String) : RuntimeException(message)
 class ForbiddenException(message: String? = null) : RuntimeException(message ?: "Forbidden")
+class BadRequestException(message: String) : RuntimeException(message)
 class StorageException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
 @RestControllerAdvice
@@ -140,6 +145,31 @@ class GlobalExceptionHandler(
             .body(response)
     }
 
+    @ExceptionHandler(
+        ObjectOptimisticLockingFailureException::class,
+        PessimisticLockingFailureException::class,
+        CannotAcquireLockException::class,
+        EntityExistsException::class,
+    )
+    fun handleConcurrentUpdate(ex: Exception): ResponseEntity<ErrorResponse> {
+        val referenceIds = errorReferenceIds()
+        val response = errorResponse(
+            409,
+            "Data changed concurrently. Please retry.",
+            ex.message,
+            "Conflict",
+            referenceIds,
+        )
+        logger.warn(
+            "Concurrent update conflict [errorId={}, traceId={}]: {}",
+            referenceIds.errorId,
+            referenceIds.traceId ?: "-",
+            ex.message,
+        )
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(response)
+    }
+
     @ExceptionHandler(UnauthorizedException::class, AuthenticationException::class)
     fun handleUnauthorized(ex: Exception): ResponseEntity<ErrorResponse> {
         val referenceIds = errorReferenceIds()
@@ -205,6 +235,29 @@ class GlobalExceptionHandler(
         )
 
         return ResponseEntity.status(status)
+            .body(response)
+    }
+
+    @ExceptionHandler(BadRequestException::class)
+    fun handleBadRequest(ex: BadRequestException): ResponseEntity<ErrorResponse> {
+        val referenceIds = errorReferenceIds()
+        val response = errorResponse(400, "Bad Request", ex.message, "Bad Request", referenceIds)
+        logger.warn("Bad request [errorId={}, traceId={}]: {}", referenceIds.errorId, referenceIds.traceId ?: "-", ex.message)
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .body(response)
+    }
+
+    @ExceptionHandler(NumberFormatException::class)
+    fun handleNumberFormat(ex: NumberFormatException): ResponseEntity<ErrorResponse> {
+        val referenceIds = errorReferenceIds()
+        val response = errorResponse(400, "Invalid numeric value in request", ex.message, "Bad Request", referenceIds)
+        logger.warn(
+            "Invalid numeric input [errorId={}, traceId={}]: {}",
+            referenceIds.errorId,
+            referenceIds.traceId ?: "-",
+            ex.message,
+        )
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
             .body(response)
     }
 

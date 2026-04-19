@@ -1,26 +1,29 @@
 package com.chanakanlabs.tabby.controller
 
-import com.chanakanlabs.tabby.dto.ReceiptProcessResponse
-import com.chanakanlabs.tabby.service.ReceiptOcrService
+import com.chanakanlabs.tabby.dto.ReceiptProcessJobResponse
+import com.chanakanlabs.tabby.service.ReceiptOcrJobService
 import com.chanakanlabs.tabby.dto.SlipVerificationResponse
 import com.chanakanlabs.tabby.service.SlipVerificationService
 import com.chanakanlabs.tabby.dto.GuestCalculateRequest
 import com.chanakanlabs.tabby.dto.GuestCalculateResponse
 import com.chanakanlabs.tabby.service.TabService
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.tags.Tag
+import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
 import org.springframework.http.MediaType
 import org.springframework.web.bind.annotation.*
 import org.springframework.web.multipart.MultipartFile
-import java.util.concurrent.CompletableFuture
+import java.util.UUID
 
 @RestController
 @RequestMapping("/guest")
 @Tag(name = "Guest", description = "Stateless operations allowing unauthorized users to perform utility functions")
 class GuestController(
-    private val receiptOcrService: ReceiptOcrService,
+    private val receiptOcrJobService: ReceiptOcrJobService,
     private val slipVerificationService: SlipVerificationService,
     private val tabService: TabService
 ) {
@@ -30,13 +33,32 @@ class GuestController(
         "/receipt/process",
         consumes = [MediaType.MULTIPART_FORM_DATA_VALUE]
     )
-    @Operation(summary = "Process receipt OCR (Guest)", description = "Perform OCR extraction on a receipt without requiring authorization and return items, item discounts, receipt discounts, quantities, tax or VAT, service charge, and the grand total")
+    @Operation(
+        operationId = "enqueueGuestReceiptProcess",
+        summary = "Queue receipt OCR (Guest)",
+        description = "Upload a receipt image without requiring authorization, store it for background processing, and return a queue job id immediately."
+    )
     @ApiResponses(
-        ApiResponse(responseCode = "200", description = "Receipt processed successfully"),
+        ApiResponse(responseCode = "202", description = "Receipt OCR queued successfully"),
         ApiResponse(responseCode = "400", description = "Invalid file or parameters")
     )
-    fun processReceiptGuest(@RequestPart("image") file: MultipartFile): CompletableFuture<ReceiptProcessResponse> {
-        return receiptOcrService.processReceipt(file)
+    fun processReceiptGuest(@RequestPart("image") file: MultipartFile): ResponseEntity<ReceiptProcessJobResponse> {
+        val response = receiptOcrJobService.enqueueReceiptJob(file, null)
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(response)
+    }
+
+    @GetMapping("/receipt/process/{jobId}")
+    @Operation(
+        operationId = "getGuestReceiptProcessStatus",
+        summary = "Get receipt OCR job status (Guest)",
+        description = "Poll a queued guest receipt OCR job until it completes or fails."
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "Receipt OCR job retrieved successfully"),
+        ApiResponse(responseCode = "404", description = "Receipt OCR job not found")
+    )
+    fun getReceiptProcessStatusGuest(@PathVariable jobId: UUID): ReceiptProcessJobResponse {
+        return receiptOcrJobService.getReceiptJobStatus(jobId, null)
     }
 
     // Stateless Slip/QR verification execution for Guests

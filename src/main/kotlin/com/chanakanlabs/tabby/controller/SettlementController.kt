@@ -5,6 +5,8 @@ import com.chanakanlabs.tabby.security.CurrentUser
 import com.chanakanlabs.tabby.service.SettlementService
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.media.Content
+import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.tags.Tag
@@ -20,7 +22,11 @@ class SettlementController(private val settlementService: SettlementService) {
     @PostMapping("/{id}/mark-paid")
     @Operation(summary = "Mark settlement as paid manually", description = "Allows a creditor to manually mark a settlement/debt as paid")
     @ApiResponses(
-        ApiResponse(responseCode = "200", description = "Settlement marked as paid"),
+        ApiResponse(
+            responseCode = "200",
+            description = "Settlement marked as paid",
+            content = [Content(schema = Schema(implementation = SettlementResponse::class))]
+        ),
         ApiResponse(responseCode = "403", description = "User not authorized to settle this debt"),
         ApiResponse(responseCode = "404", description = "Settlement not found")
     )
@@ -28,7 +34,7 @@ class SettlementController(private val settlementService: SettlementService) {
         @Parameter(hidden = true)
         @CurrentUser("userId") userId: String,
         @PathVariable id: String
-    ): Map<String, Any?> {
+    ): SettlementResponse {
         // Authenticated Creditor marks cash as paid manualy
         return settlementService.markSettled(userId, id)
     }
@@ -39,7 +45,11 @@ class SettlementController(private val settlementService: SettlementService) {
     )
     @Operation(summary = "Pay settlement via slip", description = "Debtor uploads a payment slip to verify and auto-settle the debt")
     @ApiResponses(
-        ApiResponse(responseCode = "200", description = "Slip validated and settlement marked as paid"),
+        ApiResponse(
+            responseCode = "200",
+            description = "Slip validated and settlement marked as paid",
+            content = [Content(schema = Schema(implementation = SettlementResponse::class))]
+        ),
         ApiResponse(responseCode = "400", description = "Invalid slip, amount mismatch, or bad parameters"),
         ApiResponse(responseCode = "403", description = "User not authorized"),
         ApiResponse(responseCode = "404", description = "Settlement not found")
@@ -49,7 +59,7 @@ class SettlementController(private val settlementService: SettlementService) {
         @CurrentUser("userId") userId: String,
         @PathVariable id: String,
         @RequestPart("image") file: MultipartFile
-    ): Map<String, Any?> {
+    ): SettlementResponse {
         // Authenticated Debtor uploads slip to automatically verify and settle
         return settlementService.payViaSlip(userId, id, file)
     }

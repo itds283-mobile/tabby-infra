@@ -15,6 +15,14 @@ class Tab : BaseEntity() {
     @JoinColumn(name = "user_id", nullable = false)
     lateinit var user: User
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "group_id")
+    var group: TabGroup? = null
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "payer_id")
+    var payer: TabParticipant? = null
+
     @Column(name = "merchant_name", nullable = false)
     lateinit var merchantName: String
 

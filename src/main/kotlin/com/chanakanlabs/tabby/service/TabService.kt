@@ -6,9 +6,12 @@ import com.chanakanlabs.tabby.constant.*
 import com.chanakanlabs.tabby.exception.ForbiddenException
 import com.chanakanlabs.tabby.exception.NotFoundException
 import com.chanakanlabs.tabby.repository.*
+import org.slf4j.LoggerFactory
+import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.multipart.MultipartFile
+import org.springframework.web.server.ResponseStatusException
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDateTime
@@ -23,8 +26,11 @@ class TabService(
     private val tabParticipantRepository: TabParticipantRepository,
     private val itemSplitRepository: ItemSplitRepository,
     private val settlementRepository: SettlementRepository,
-    private val mediaStorageService: MediaStorageService
+    private val mediaStorageService: MediaStorageService,
+    private val concurrencyGuardService: ConcurrencyGuardService,
 ) {
+
+    private val logger = LoggerFactory.getLogger(TabService::class.java)
 
     @Transactional(readOnly = true)
     fun getTabDetail(userId: String, tabId: String): TabResponse {
@@ -39,57 +45,119 @@ class TabService(
 
     @Transactional
     fun splitTab(userId: String, tabId: String, request: SplitTabRequest): TabResponse {
-        val tabUuid = UUID.fromString(tabId)
-        val userUuid = UUID.fromString(userId)
+        return concurrencyGuardService.withPerKeyPermitOrNull("tabs.split:$userId", maxPermits = 2) {
+            val startedAtNanos = System.nanoTime()
+            val tabUuid = UUID.fromString(tabId)
+            val userUuid = UUID.fromString(userId)
 
-        val tab = tabRepository.findByUserIdAndId(userUuid, tabUuid)
-            ?: throw NotFoundException("Tab not found")
+            val tab = tabRepository.findByUserIdAndId(userUuid, tabUuid)
+                ?: throw NotFoundException("Tab not found")
 
-        if (tab.status == TabStatus.SETTLED || tab.status == TabStatus.FINALIZED) {
-            throw ForbiddenException("Cannot re-split a tab that is already settled or finalized.")
-        }
+            logger.info(
+                "Split tab started: tabId={}, userId={}, requestSplits={}, items={}, participants={}",
+                tabId,
+                userId,
+                request.splits.size,
+                tab.items.size,
+                tab.participants.size,
+            )
 
-        // Remove existing splits
-        val existingSplits = itemSplitRepository.findByTabItemTabId(tabUuid)
-        itemSplitRepository.deleteAll(existingSplits)
-        
-        // Remove from memory to avoid duplicate associations
-        tab.items.forEach { it.splits.clear() }
-        tab.participants.forEach { it.splits.clear() }
+            try {
+                if (tab.status == TabStatus.SETTLED || tab.status == TabStatus.FINALIZED) {
+                    throw ForbiddenException("Cannot re-split a tab that is already settled or finalized.")
+                }
 
-        // Group request splits by items to calculate them server-side
-        val itemSplitRequests = request.splits.groupBy { it.tabItemId }
+                val existingSplits = itemSplitRepository.findByTabItemTabId(tabUuid)
+                itemSplitRepository.deleteAll(existingSplits)
 
-        // Create new splits (Server-side constraint check)
-        itemSplitRequests.forEach { (tabItemIdString, splits) ->
-            val tabItemUuid = UUID.fromString(tabItemIdString)
-            val tabItem = tab.items.find { it.id == tabItemUuid }
-            
-            if (tabItem != null && splits.isNotEmpty()) {
-                val splitAmounts = calculateSplitAmounts(tabItem.price, splits.size)
+                tab.items.forEach { it.splits.clear() }
+                tab.participants.forEach { it.splits.clear() }
 
-                splits.forEachIndexed { index, splitReq ->
-                    val participantUuid = UUID.fromString(splitReq.participantId)
-                    val participant = tab.participants.find { it.id == participantUuid }
+                logger.info("Split tab removed {} existing split(s) for tabId={}", existingSplits.size, tabId)
 
-                    if (participant != null) {
-                        val split = ItemSplit().apply {
-                            this.tabItem = tabItem
-                            this.participant = participant
-                            amount = splitAmounts[index]
+                val itemSplitRequests = request.splits.groupBy { it.tabItemId }
+                logger.info("Split tab rebuilding {} item group(s) for tabId={}", itemSplitRequests.size, tabId)
+
+                var createdSplitCount = 0
+                itemSplitRequests.forEach { (tabItemIdString, splits) ->
+                    logger.debug(
+                        "Split tab processing item {} with {} assignment(s) for tabId={}",
+                        tabItemIdString,
+                        splits.size,
+                        tabId,
+                    )
+
+                    val tabItemUuid = UUID.fromString(tabItemIdString)
+                    val tabItem = tab.items.find { it.id == tabItemUuid }
+
+                    if (tabItem != null && splits.isNotEmpty()) {
+                        val splitAmounts = calculateSplitAmounts(tabItem.price, splits.size)
+                        var createdForItem = 0
+
+                        splits.forEachIndexed { index, splitReq ->
+                            val participantUuid = UUID.fromString(splitReq.participantId)
+                            val participant = tab.participants.find { it.id == participantUuid }
+
+                            if (participant != null) {
+                                val split = ItemSplit().apply {
+                                    this.tabItem = tabItem
+                                    this.participant = participant
+                                    amount = splitAmounts[index]
+                                }
+                                itemSplitRepository.save(split)
+                                tabItem.splits.add(split)
+                                participant.splits.add(split)
+                                createdSplitCount++
+                                createdForItem++
+                            } else {
+                                logger.debug(
+                                    "Split tab skipped participant {} for item {} because the participant was not found",
+                                    splitReq.participantId,
+                                    tabItemIdString,
+                                )
+                            }
                         }
-                        itemSplitRepository.save(split)
-                        tabItem.splits.add(split)
-                        participant.splits.add(split)
+
+                        logger.debug(
+                            "Split tab finished item {} with {} created split(s) for tabId={}",
+                            tabItemIdString,
+                            createdForItem,
+                            tabId,
+                        )
+                    } else {
+                        logger.debug(
+                            "Split tab skipped item {} because it was missing or had no assignments for tabId={}",
+                            tabItemIdString,
+                            tabId,
+                        )
                     }
                 }
+
+                tabRepository.flush()
+                logger.info("Split tab flushed {} new split(s) for tabId={}", createdSplitCount, tabId)
+
+                val generatedSettlementCount = generateSettlements(tabUuid, tab)
+                logger.info("Split tab generated {} settlement(s) for tabId={}", generatedSettlementCount, tabId)
+
+                val response = serializeTab(tab, userId)
+                val elapsedMs = (System.nanoTime() - startedAtNanos) / 1_000_000
+                logger.info(
+                    "Split tab completed for tabId={} in {} ms with {} split(s) and {} settlement(s)",
+                    tabId,
+                    elapsedMs,
+                    createdSplitCount,
+                    generatedSettlementCount,
+                )
+                response
+            } catch (ex: Exception) {
+                val elapsedMs = (System.nanoTime() - startedAtNanos) / 1_000_000
+                logger.error("Split tab failed for tabId={} after {} ms", tabId, elapsedMs, ex)
+                throw ex
             }
-        }
-
-        tabRepository.flush()
-        generateSettlements(tabUuid, tab)
-
-        return serializeTab(tab, userId)
+        } ?: throw ResponseStatusException(
+            HttpStatus.TOO_MANY_REQUESTS,
+            "Too many split requests in progress. Please retry shortly.",
+        )
     }
 
     @Transactional
@@ -106,21 +174,30 @@ class TabService(
         return serializeTab(tabRepository.save(tab), userId)
     }
 
-    private fun generateSettlements(tabId: UUID, tab: Tab) {
-        // Remove old settlements
+    private fun generateSettlements(tabId: UUID, tab: Tab): Int {
         val oldSettlements = settlementRepository.findByTabId(tabId)
         settlementRepository.deleteAll(oldSettlements)
         tab.settlements.clear()
 
         val participantTotals = calculateParticipantTotals(tab)
 
-        val meParticipant = tab.participants.find { it.isMe } ?: return
+        val meParticipant = tab.payer ?: tab.participants.find { it.isMe } ?: return 0
+
+        var settlementCount = 0
 
         for ((participantId, total) in participantTotals) {
             if (participantId == meParticipant.id) continue
             if (total <= BigDecimal.ZERO) continue
 
-            val fromParticipant = tab.participants.find { it.id == participantId }!!
+            val fromParticipant = tab.participants.find { it.id == participantId }
+            if (fromParticipant == null) {
+                logger.warn(
+                    "Skipping settlement: participant {} not found on tab {}",
+                    participantId,
+                    tabId,
+                )
+                continue
+            }
 
             val settlement = Settlement().apply {
                 this.tab = tab
@@ -130,7 +207,10 @@ class TabService(
             }
             settlementRepository.save(settlement)
             tab.settlements.add(settlement)
+            settlementCount++
         }
+
+        return settlementCount
     }
 
     private fun serializeTab(tab: Tab, userId: String): TabResponse {

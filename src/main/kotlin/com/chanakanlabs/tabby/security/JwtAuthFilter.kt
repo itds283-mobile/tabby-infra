@@ -28,6 +28,12 @@ class JwtAuthFilter(
         return !environment.acceptsProfiles(productionProfiles)
     }
 
+    override fun shouldNotFilter(request: HttpServletRequest): Boolean {
+        val normalized = normalizedRequestPath(request)
+        val requestUri = request.requestURI
+        return normalized == "/health" || requestUri == "/health" || requestUri == "/api/health"
+    }
+
     override fun doFilterInternal(
         request: HttpServletRequest,
         response: HttpServletResponse,
@@ -85,6 +91,18 @@ class JwtAuthFilter(
         }
 
         filterChain.doFilter(request, response)
+    }
+
+    private fun normalizedRequestPath(request: HttpServletRequest): String {
+        val contextPath = request.contextPath.orEmpty()
+        val requestUri = request.requestURI
+
+        if (contextPath.isNotEmpty() && requestUri.startsWith(contextPath)) {
+            val normalized = requestUri.removePrefix(contextPath)
+            return normalized.ifBlank { "/" }
+        }
+
+        return requestUri
     }
 
     private fun getJwtFromRequest(request: HttpServletRequest): String? {

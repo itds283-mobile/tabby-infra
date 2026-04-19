@@ -7,6 +7,7 @@ import com.chanakanlabs.tabby.exception.ConflictException
 import com.chanakanlabs.tabby.exception.UnauthorizedException
 import com.chanakanlabs.tabby.repository.TabRepository
 import com.chanakanlabs.tabby.repository.UserRepository
+import com.chanakanlabs.tabby.security.AuthFailureThrottleService
 import com.chanakanlabs.tabby.security.JwtTokenProvider
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
@@ -22,6 +23,7 @@ class AuthService(
     private val tabRepository: TabRepository, // For guest migrate
     private val userProfileService: UserProfileService,
     private val friendService: FriendService,
+    private val authFailureThrottleService: AuthFailureThrottleService,
 ) {
 
     @Transactional
@@ -45,13 +47,24 @@ class AuthService(
         )
     }
 
-    fun login(request: LoginRequest): AuthResponse {
+    fun login(request: LoginRequest, remoteKey: String): AuthResponse {
+        val blockDecision = authFailureThrottleService.isBlocked(remoteKey)
+        if (!blockDecision.allowed) {
+            throw UnauthorizedException("Too many failed login attempts. Please try again in ${blockDecision.retryAfterSeconds} seconds.")
+        }
+
         val user = userRepository.findByEmail(request.email)
-            ?: throw UnauthorizedException("Invalid credentials")
+            ?: run {
+                authFailureThrottleService.recordFailedAttempt(remoteKey)
+                throw UnauthorizedException("Invalid credentials")
+            }
 
         if (!passwordEncoder.matches(request.password, user.passwordHash)) {
+            authFailureThrottleService.recordFailedAttempt(remoteKey)
             throw UnauthorizedException("Invalid credentials")
         }
+
+        authFailureThrottleService.reset(remoteKey)
 
         return AuthResponse(
             accessToken = jwtTokenProvider.generateToken(user.id.toString(), user.email),

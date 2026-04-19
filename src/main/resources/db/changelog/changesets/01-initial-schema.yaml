@@ -2,6 +2,7 @@ databaseChangeLog:
   - changeSet:
       id: 1
       author: chanakan5591
+      logicalFilePath: db/changelog/changesets/01-initial-schema.yaml
       changes:
         - createTable:
             tableName: users
@@ -437,3 +438,124 @@ databaseChangeLog:
             tableName: friend_requests
             columnNames: requester_user_id, requestee_user_id
             constraintName: ux_friend_requests_requester_requestee
+
+  - changeSet:
+      id: 2
+      author: chanakan5591
+      logicalFilePath: db/changelog/changesets/02-add-vat-inclusive.yaml
+      changes:
+        - addColumn:
+            tableName: tabs
+            columns:
+              - column:
+                  name: vat_inclusive
+                  type: BOOLEAN
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: 3
+      author: chanakan5591
+      logicalFilePath: db/changelog/changesets/03-add-group-schema.yaml
+      changes:
+        - createTable:
+            tableName: tab_groups
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+              - column:
+                  name: user_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: deleted_at
+                  type: TIMESTAMP
+
+        - createTable:
+            tableName: group_participants
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+              - column:
+                  name: group_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: user_id
+                  type: VARCHAR(255)
+              - column:
+                  name: name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: is_me
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+
+        - addColumn:
+            tableName: tabs
+            columns:
+              - column:
+                  name: group_id
+                  type: UUID
+              - column:
+                  name: payer_id
+                  type: UUID
+
+        - addForeignKeyConstraint:
+            baseTableName: tab_groups
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            constraintName: fk_tab_groups_user_id
+
+        - addForeignKeyConstraint:
+            baseTableName: group_participants
+            baseColumnNames: group_id
+            referencedTableName: tab_groups
+            referencedColumnNames: id
+            constraintName: fk_group_participants_group_id
+
+        - addForeignKeyConstraint:
+            baseTableName: tabs
+            baseColumnNames: group_id
+            referencedTableName: tab_groups
+            referencedColumnNames: id
+            constraintName: fk_tabs_group_id
+
+        - addForeignKeyConstraint:
+            baseTableName: tabs
+            baseColumnNames: payer_id
+            referencedTableName: tab_participants
+            referencedColumnNames: id
+            constraintName: fk_tabs_payer_id

@@ -3,12 +3,14 @@ package com.chanakanlabs.tabby.security
 import com.chanakanlabs.tabby.exception.UnauthorizedException
 import com.chanakanlabs.tabby.repository.UserRepository
 import org.springframework.core.MethodParameter
+import org.springframework.http.HttpStatus
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Component
 import org.springframework.web.bind.support.WebDataBinderFactory
 import org.springframework.web.context.request.NativeWebRequest
 import org.springframework.web.method.support.HandlerMethodArgumentResolver
 import org.springframework.web.method.support.ModelAndViewContainer
+import org.springframework.web.server.ResponseStatusException
 import java.util.UUID
 
 @Target(AnnotationTarget.VALUE_PARAMETER)
@@ -33,7 +35,7 @@ class CurrentUserArgumentResolver(
         val authentication = SecurityContextHolder.getContext().authentication
 
         if (authentication == null || !authentication.isAuthenticated || authentication.principal !is UserPrincipal) {
-            throw UnauthorizedException("Authentication is required.")
+            throw ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication is required.")
         }
 
         val principal = authentication.principal as UserPrincipal
